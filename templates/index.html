@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>US Election Sentiment Predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --dem: #1a6fd4;
+    --dem-light: #dbeafe;
+    --rep: #cc2936;
+    --rep-light: #fee2e2;
+    --neu: #6b7280;
+    --neu-light: #f3f4f6;
+    --bg: #09090b;
+    --surface: #111113;
+    --surface2: #18181b;
+    --border: #27272a;
+    --text: #fafafa;
+    --muted: #71717a;
+    --accent: #e8d44d;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* --- NOISE OVERLAY --- */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+  }
+
+  /* --- HERO --- */
+  header {
+    position: relative;
+    padding: 60px 40px 40px;
+    max-width: 1100px;
+    margin: 0 auto;
+    z-index: 1;
+  }
+
+  .flag-stripe {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 28px;
+  }
+  .stripe {
+    height: 4px;
+    border-radius: 2px;
+    flex: 1;
+  }
+  .stripe.dem { background: var(--dem); }
+  .stripe.rep { background: var(--rep); }
+  .stripe.acc { background: var(--accent); }
+
+  h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: clamp(48px, 8vw, 96px);
+    line-height: 0.9;
+    letter-spacing: 2px;
+    color: var(--text);
+  }
+  h1 span { color: var(--accent); }
+
+  .subtitle {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 15px;
+    font-weight: 300;
+    max-width: 480px;
+    line-height: 1.6;
+  }
+
+  /* --- BADGE --- */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 5px 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 20px;
+    letter-spacing: 1px;
+  }
+  .badge-dot { width: 7px; height: 7px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 6px #22c55e; animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100% { opacity:1 } 50% { opacity:.4 } }
+
+  /* --- MAIN LAYOUT --- */
+  main {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 40px 80px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* --- TABS --- */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    width: fit-content;
+    margin-bottom: 32px;
+  }
+  .tab {
+    padding: 9px 22px;
+    border-radius: 9px;
+    border: none;
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--muted);
+    background: transparent;
+    transition: all 0.2s;
+  }
+  .tab.active {
+    background: var(--surface2);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+
+  /* --- PANELS --- */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* --- CARD --- */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    margin-bottom: 20px;
+  }
+
+  /* --- TEXTAREA --- */
+  .input-label {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 10px;
+    display: block;
+  }
+
+  textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    padding: 16px;
+    resize: vertical;
+    min-height: 120px;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  textarea:focus { border-color: var(--accent); }
+  textarea::placeholder { color: var(--muted); }
+
+  /* --- BUTTON --- */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 28px;
+    border-radius: 10px;
+    border: none;
+    cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    transition: all 0.2s;
+    letter-spacing: 0.3px;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #09090b;
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 20px rgba(232,212,77,0.3); }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-secondary {
+    background: var(--surface2);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    margin-left: 10px;
+  }
+  .btn-secondary:hover { color: var(--text); }
+
+  .btn-row { margin-top: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+  /* --- RESULT --- */
+  #result, #batch-result { margin-top: 24px; }
+
+  .result-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    animation: fadeUp 0.35s ease;
+  }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(12px) } to { opacity:1; transform:translateY(0) } }
+
+  .result-label {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 42px;
+    letter-spacing: 2px;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .result-sub { font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+
+  /* --- PROB BARS --- */
+  .prob-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .prob-name { width: 100px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .prob-bar-wrap { flex: 1; height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; }
+  .prob-bar { height: 100%; border-radius: 4px; transition: width 0.6s cubic-bezier(0.16,1,0.3,1); width: 0; }
+  .prob-val { width: 44px; text-align: right; font-family: 'DM Mono', monospace; font-size: 13px; color: var(--muted); }
+
+  /* --- QUICK EXAMPLES --- */
+  .examples-title { font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; }
+  .example-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    padding: 6px 14px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: 'DM Mono', monospace;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--text); }
+
+  /* --- BATCH --- */
+  .batch-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+    animation: fadeUp 0.3s ease;
+  }
+  .batch-item:last-child { border-bottom: none; }
+  .batch-text { font-size: 13px; color: var(--muted); flex: 1; line-height: 1.5; }
+  .batch-tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 20px;
+    white-space: nowrap;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 0.5px;
+  }
+  .tag-dem { background: var(--dem-light); color: var(--dem); }
+  .tag-rep { background: var(--rep-light); color: var(--rep); }
+  .tag-neu { background: var(--neu-light); color: var(--neu); }
+
+  /* --- SUMMARY BAR --- */
+  .summary-bar-wrap {
+    display: flex;
+    height: 12px;
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 16px 0;
+  }
+  .seg { transition: width 0.7s cubic-bezier(0.16,1,0.3,1); }
+
+  .summary-stats { display: flex; gap: 24px; flex-wrap: wrap; }
+  .stat { text-align: center; }
+  .stat-num { font-family: 'Bebas Neue', sans-serif; font-size: 32px; line-height: 1; }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }
+
+  .overall-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 18px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    margin-bottom: 20px;
+  }
+  .overall-label { font-family: 'Bebas Neue', sans-serif; font-size: 22px; letter-spacing: 1px; }
+  .overall-sub { font-size: 12px; color: var(--muted); }
+
+  /* --- ABOUT --- */
+  .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap: 16px; }
+  .info-item {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+  .info-icon { font-size: 24px; margin-bottom: 10px; }
+  .info-title { font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+  .info-desc { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+  /* --- SPINNER --- */
+  .spinner {
+    width: 20px; height: 20px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+    display: none;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* --- RESPONSIVE --- */
+  @media (max-width: 600px) {
+    header, main { padding-left: 20px; padding-right: 20px; }
+    h1 { font-size: 52px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="flag-stripe">
+    <div class="stripe dem"></div>
+    <div class="stripe acc"></div>
+    <div class="stripe rep"></div>
+  </div>
+  <div class="badge"><span class="badge-dot"></span> MODEL ACTIVE &nbsp;·&nbsp; LOGISTIC REGRESSION</div>
+  <h1>US ELECTION<br><span>SENTIMENT</span><br>PREDICTOR</h1>
+  <p class="subtitle">Paste any political text — tweet, headline, speech excerpt — and the model classifies its leaning using TF-IDF + Logistic Regression.</p>
+</header>
+
+<main>
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('single')">Single Text</button>
+    <button class="tab" onclick="switchTab('batch')">Batch Analysis</button>
+    <button class="tab" onclick="switchTab('about')">About</button>
+  </div>
+
+  <!-- SINGLE -->
+  <div class="panel active" id="panel-single">
+    <div class="card">
+      <label class="input-label">Enter Political Text</label>
+      <textarea id="text-input" placeholder="e.g. We need to protect the second amendment and cut government spending..."></textarea>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="predict()">
+          <span>Analyze</span>
+          <span>→</span>
+        </button>
+        <button class="btn btn-secondary" onclick="clearSingle()">Clear</button>
+        <div class="spinner" id="spinner1"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="examples-title">Quick Examples</p>
+      <div class="example-chips">
+        <div class="chip" onclick="setExample(this)" data-text="We must protect our borders and support law enforcement to keep America safe.">🔴 Border Security</div>
+        <div class="chip" onclick="setExample(this)" data-text="Healthcare is a human right and we need universal coverage for all Americans.">🔵 Healthcare</div>
+        <div class="chip" onclick="setExample(this)" data-text="Election day is approaching and voter turnout will be critical this year.">⚪ Election Day</div>
+        <div class="chip" onclick="setExample(this)" data-text="Tax cuts for businesses create jobs and grow the economy for everyone.">🔴 Tax Cuts</div>
+        <div class="chip" onclick="setExample(this)" data-text="Climate change is real and we need a green new deal to protect our future.">🔵 Climate</div>
+        <div class="chip" onclick="setExample(this)" data-text="Both candidates need to focus on improving the economy and reducing inflation.">⚪ Neutral</div>
+      </div>
+    </div>
+
+    <div id="result"></div>
+  </div>
+
+  <!-- BATCH -->
+  <div class="panel" id="panel-batch">
+    <div class="card">
+      <label class="input-label">Batch Input — One Text Per Line</label>
+      <textarea id="batch-input" style="min-height:180px" placeholder="Vote blue for healthcare and climate action&#10;Strong borders make America safe again&#10;Election day is coming up soon&#10;Republicans will cut your taxes&#10;Universal basic income is the future"></textarea>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="batchPredict()">
+          <span>Analyze All</span>
+          <span>→</span>
+        </button>
+        <button class="btn btn-secondary" onclick="clearBatch()">Clear</button>
+        <div class="spinner" id="spinner2"></div>
+      </div>
+    </div>
+    <div id="batch-result"></div>
+  </div>
+
+  <!-- ABOUT -->
+  <div class="panel" id="panel-about">
+    <div class="card">
+      <h2 style="font-family:'Bebas Neue',sans-serif;font-size:32px;letter-spacing:2px;margin-bottom:20px">How It Works</h2>
+      <div class="info-grid">
+        <div class="info-item">
+          <div class="info-icon">📝</div>
+          <div class="info-title">TF-IDF Vectorization</div>
+          <div class="info-desc">Text is converted to numerical features using Term Frequency–Inverse Document Frequency with bigrams (1–2 word phrases), capturing 500 top features.</div>
+        </div>
+        <div class="info-item">
+          <div class="info-icon">🧮</div>
+          <div class="info-title">Logistic Regression</div>
+          <div class="info-desc">A multi-class logistic regression classifier trained on political text. Outputs probability scores across Democrat, Republican, and Neutral classes.</div>
+        </div>
+        <div class="info-item">
+          <div class="info-icon">📊</div>
+          <div class="info-title">3-Class Output</div>
+          <div class="info-desc">Each input is classified as Democrat-leaning, Republican-leaning, or Neutral, with confidence probabilities for each class.</div>
+        </div>
+        <div class="info-item">
+          <div class="info-icon">⚙️</div>
+          <div class="info-title">Tech Stack</div>
+          <div class="info-desc">Python · Flask · scikit-learn · TF-IDF · Logistic Regression. No external APIs — everything runs locally.</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h3 style="font-weight:600;margin-bottom:12px">⚠️ Project Disclaimer</h3>
+      <p style="font-size:14px;color:var(--muted);line-height:1.7">This is a mini ML project for educational purposes. The model is trained on a small dataset and is not suitable for real political analysis or election forecasting. Predictions should not be taken as ground truth.</p>
+    </div>
+  </div>
+</main>
+
+<script>
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => {
+    const names = ['single','batch','about'];
+    t.classList.toggle('active', names[i] === name);
+  });
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + name).classList.add('active');
+}
+
+function setExample(el) {
+  document.getElementById('text-input').value = el.dataset.text;
+}
+
+function clearSingle() {
+  document.getElementById('text-input').value = '';
+  document.getElementById('result').innerHTML = '';
+}
+function clearBatch() {
+  document.getElementById('batch-input').value = '';
+  document.getElementById('batch-result').innerHTML = '';
+}
+
+async function predict() {
+  const text = document.getElementById('text-input').value.trim();
+  if (!text) return;
+  const sp = document.getElementById('spinner1');
+  sp.style.display = 'block';
+  try {
+    const res = await fetch('/predict', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({text})
+    });
+    const d = await res.json();
+    renderResult(d);
+  } catch(e) {
+    document.getElementById('result').innerHTML = '<p style="color:#ef4444">Error connecting to server.</p>';
+  }
+  sp.style.display = 'none';
+}
+
+function renderResult(d) {
+  const colorMap = {Democrat:'#1a6fd4', Republican:'#cc2936', Neutral:'#6b7280'};
+  const c = colorMap[d.prediction] || '#fff';
+  const html = `
+    <div class="result-card">
+      <div class="result-label" style="color:${c}">${d.icon} ${d.prediction}</div>
+      <div class="result-sub">Predicted political leaning</div>
+      ${probBars(d.probabilities)}
+    </div>`;
+  document.getElementById('result').innerHTML = html;
+  setTimeout(() => animateBars(), 50);
+}
+
+function probBars(probs) {
+  const colorMap = {Democrat:'#1a6fd4', Republican:'#cc2936', Neutral:'#6b7280'};
+  return Object.entries(probs).map(([k,v]) => `
+    <div class="prob-row">
+      <div class="prob-name">${k}</div>
+      <div class="prob-bar-wrap">
+        <div class="prob-bar" data-width="${v}" style="background:${colorMap[k]}"></div>
+      </div>
+      <div class="prob-val">${v}%</div>
+    </div>`).join('');
+}
+
+function animateBars() {
+  document.querySelectorAll('.prob-bar').forEach(b => {
+    b.style.width = b.dataset.width + '%';
+  });
+}
+
+async function batchPredict() {
+  const raw = document.getElementById('batch-input').value.trim();
+  if (!raw) return;
+  const texts = raw.split('\n').filter(t => t.trim());
+  const sp = document.getElementById('spinner2');
+  sp.style.display = 'block';
+  try {
+    const res = await fetch('/batch', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({texts})
+    });
+    const d = await res.json();
+    renderBatch(d);
+  } catch(e) {
+    document.getElementById('batch-result').innerHTML = '<p style="color:#ef4444">Error connecting to server.</p>';
+  }
+  sp.style.display = 'none';
+}
+
+function renderBatch(d) {
+  const s = d.summary;
+  const overallColor = {Democrat:'#1a6fd4', Republican:'#cc2936', Neutral:'#6b7280'}[s.overall];
+  const overallIcon = {Democrat:'🔵', Republican:'🔴', Neutral:'⚪'}[s.overall];
+
+  const items = d.results.map(r => {
+    const tagClass = {Democrat:'tag-dem', Republican:'tag-rep', Neutral:'tag-neu'}[r.prediction];
+    return `<div class="batch-item">
+      <div class="batch-text">${r.text}</div>
+      <span class="batch-tag ${tagClass}">${r.icon} ${r.prediction}</span>
+    </div>`;
+  }).join('');
+
+  const html = `
+    <div class="result-card">
+      <div class="overall-banner" style="border-color:${overallColor}33;background:${overallColor}11">
+        <div style="font-size:28px">${overallIcon}</div>
+        <div>
+          <div class="overall-label" style="color:${overallColor}">${s.overall}-Leaning Batch</div>
+          <div class="overall-sub">${s.total} texts analyzed</div>
+        </div>
+      </div>
+      <div class="summary-bar-wrap">
+        <div class="seg" style="background:#1a6fd4;width:${s.Democrat}%"></div>
+        <div class="seg" style="background:#6b7280;width:${s.Neutral}%"></div>
+        <div class="seg" style="background:#cc2936;width:${s.Republican}%"></div>
+      </div>
+      <div class="summary-stats" style="margin-bottom:24px">
+        <div class="stat"><div class="stat-num" style="color:#1a6fd4">${s.Democrat}%</div><div class="stat-label">Democrat</div></div>
+        <div class="stat"><div class="stat-num" style="color:#6b7280">${s.Neutral}%</div><div class="stat-label">Neutral</div></div>
+        <div class="stat"><div class="stat-num" style="color:#cc2936">${s.Republican}%</div><div class="stat-label">Republican</div></div>
+      </div>
+      <div>${items}</div>
+    </div>`;
+  document.getElementById('batch-result').innerHTML = html;
+}
+
+document.getElementById('text-input').addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') predict();
+});
+</script>
+</body>
+</html>
